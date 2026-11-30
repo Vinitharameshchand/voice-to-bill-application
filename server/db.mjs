@@ -1,11 +1,8 @@
-import { DatabaseSync } from 'node:sqlite';
+import { createClient } from '@libsql/client';
+import { pathToFileURL } from 'node:url';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
 
-export const db = new DatabaseSync(process.env.BILLING_DB || 'billing.sqlite');
-db.exec(`
-    PRAGMA foreign_keys = ON;
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
+const schema = `
     CREATE TABLE IF NOT EXISTS accounts (
         id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
         business TEXT NOT NULL, customers TEXT NOT NULL DEFAULT '[]',
@@ -20,7 +17,41 @@ db.exec(`
         version TEXT NOT NULL,
         content TEXT NOT NULL
     );
-`);
+    CREATE TABLE IF NOT EXISTS login_attempts (
+        key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS login_attempts_expiry ON login_attempts(expires);
+`;
+
+let connection;
+
+async function initialize() {
+    const url = process.env.TURSO_DATABASE_URL;
+    const authToken = process.env.TURSO_AUTH_TOKEN;
+    if ((process.env.VERCEL || url) && (!url || !authToken || !/^(libsql|https):\/\//.test(url))) {
+        throw new Error('Configure TURSO_DATABASE_URL and TURSO_AUTH_TOKEN for hosted storage.');
+    }
+    const client = createClient({
+        url: url ? url.replace(/^libsql:/, 'https:') : pathToFileURL(process.env.BILLING_DB || 'billing.sqlite').href,
+        authToken
+    });
+    try {
+        if (!url) await client.executeMultiple('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+        await client.batch(schema.split(';').map((statement) => statement.trim()).filter(Boolean), 'write');
+        return client;
+    } catch (error) {
+        client.close();
+        throw error;
+    }
+}
+
+export function database() {
+    connection ??= initialize().catch((error) => {
+        connection = undefined;
+        throw error;
+    });
+    return connection;
+}
 
 export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
     return salt + ':' + scryptSync(password, salt, 64).toString('hex');

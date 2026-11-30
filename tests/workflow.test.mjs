@@ -11,8 +11,13 @@ import { dateToday, invoiceDraft, parseTransaction } from '../src/billing.js';
 let dir, options, server, origin;
 const password = 'test-passphrase-for-fixtures';
 
-async function start() {
-    server = spawn(process.execPath, ['server/index.mjs'], options);
+async function start(gateway = false) {
+    const entry = gateway ? ['--input-type=module', '-e', `
+        import { createServer } from 'node:http';
+        import handler from './api/gateway.mjs';
+        createServer(handler).listen(Number(process.env.PORT), '127.0.0.1', () => console.log('Ready'));
+    `] : ['server/index.mjs'];
+    server = spawn(process.execPath, entry, options);
     await Promise.race([
         once(server.stdout, 'data'),
         once(server, 'exit').then(([code]) => { throw new Error('Server exited: ' + code); })
@@ -68,6 +73,7 @@ test('the advertised voice example preserves the customer and price', () => {
 });
 
 test('account isolation, customer and invoice lifecycle, retry safety and restart persistence', async () => {
+    assert.deepEqual((await call('healthz')).result, { ok: true });
     await call('workspace', { status: 401 });
     const { cookie } = await call('login', { input: { email: 'first@example.test', password } });
     const { cookie: otherCookie } = await call('login', { input: { email: 'second@example.test', password } });
@@ -99,7 +105,8 @@ test('account isolation, customer and invoice lifecycle, retry safety and restar
     await call('payments', { cookie, input: { ...payment, requestId: 'over', amount: '80' }, status: 400 });
     await call('payments', { cookie, input: { ...payment, requestId: 'payment-two', amount: '79.18' }, status: 201 });
     await stop();
-    await start();
+    await start(true);
+    assert.deepEqual((await call('gateway?__billing_route=healthz')).result, { ok: true });
     const { result: workspace } = await call('workspace', { cookie });
     assert.equal(workspace.invoices.length, 1);
     assert.equal(workspace.invoices[0].payments.length, 2);

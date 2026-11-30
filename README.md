@@ -35,6 +35,14 @@ Previous browser-only demo records can be downloaded from **Overview** in the br
 
 ## Hosting and launch checks
 
+### Vercel
+
+Import the application repository with the Vite preset and Node.js 24. The repository's Vercel configuration serves the built frontend and routes the billing API to a Node function. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in the Production environment using a private Turso database. Use separate credentials if enabling Preview deployments. The app uses Vercel's environment URL by default. Set `BILLING_ORIGIN` to the exact HTTPS origin if users sign in through a custom domain.
+
+Provision the first business account from a trusted workstation with those database variables available to the account command. Use the masked password prompt from the local setup instructions. The account command targets the remote database whenever `TURSO_DATABASE_URL` is set. Keep the database token and first account password out of Git. Verify `/api/healthz`, sign-in, and an invoice workflow with a dedicated test business before inviting customers. Local demo records are stored separately.
+
+### Self-hosted Node
+
 - Build and run the Node server behind an HTTPS reverse proxy. Set `BILLING_ORIGIN` to the exact public HTTPS origin and use a persistent, private disk for `BILLING_DB` outside the web root. The default database is `billing.sqlite` in the working directory. The server listens on loopback by default. Deploy one application instance backed by this database.
 - Configure backups with SQLite-aware tooling and test a restore. Confirm operational monitoring, account recovery, and retention arrangements before inviting customers. Keep account provisioning restricted to operators.
 - Check speech recognition and PDF layout on the browsers you intend to support. Browser speech services may process audio remotely. Explain this before customers use dictation. Manual entry and pasted transcripts work without microphone access.

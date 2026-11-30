@@ -14,6 +14,9 @@ dist-ssr
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+.vercel
+.env
+.env.*
 
 # Editor directories and files
 .vscode/*

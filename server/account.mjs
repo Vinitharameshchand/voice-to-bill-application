@@ -1,4 +1,4 @@
-import { db, hashPassword } from './db.mjs';
+import { database, hashPassword } from './db.mjs';
 import { validateBusiness } from '../src/billing.js';
 
 const [email, name, address, gstin = ''] = process.argv.slice(2);
@@ -7,7 +7,11 @@ if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password || password
     throw new Error('Supply email, business name, address and optional GSTIN. Set BILLING_ACCOUNT_PASSWORD to a 12–256 character password.');
 }
 const business = validateBusiness({ name, address, gstin });
-db.prepare('INSERT INTO accounts(email, password, business) VALUES (?, ?, ?)').run(
-    email.toLowerCase(), hashPassword(password), JSON.stringify(business)
-);
+const db = await database();
+try {
+    await db.execute({
+        sql: 'INSERT INTO accounts(email, password, business) VALUES (?, ?, ?)',
+        args: [email.toLowerCase(), hashPassword(password), JSON.stringify(business)]
+    });
+} finally { db.close(); }
 console.log('Account created for ' + email.toLowerCase());
